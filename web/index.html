@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>objectlab — Quorum-Replicated Object Store</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #12151d;
+    --border: #232838;
+    --text: #e6e9f0;
+    --muted: #8a90a3;
+    --accent: #5b8def;
+    --good: #3ecf8e;
+    --bad: #e0576b;
+    --warn: #e0b357;
+    --edge: #2a3040;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .tagline { color: var(--muted); margin: 0 0 24px; max-width: 680px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .card h2 { font-size: 1.05rem; margin: 0 0 6px; }
+  .card p.hint { color: var(--muted); margin: 0 0 14px; font-size: 0.9rem; }
+  button {
+    background: var(--accent);
+    color: #0b0e14;
+    border: none;
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    margin-right: 8px;
+    margin-bottom: 8px;
+  }
+  button.secondary {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  input[type="text"] {
+    background: var(--edge);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 0.9rem;
+    margin-right: 8px;
+    margin-bottom: 8px;
+  }
+  .controls-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 10px; }
+  .ring-panel { display: flex; gap: 20px; flex-wrap: wrap; align-items: center; }
+  svg#ring-svg { width: 300px; height: 300px; flex: 0 0 auto; }
+  .ring-note { color: var(--muted); font-size: 0.85rem; }
+  .legend { display: flex; gap: 16px; font-size: 0.8rem; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+  .legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+  .node-label { font-size: 10px; fill: var(--muted); }
+  .metric-panel { flex: 1 1 260px; min-width: 240px; font-size: 0.85rem; }
+  .metric-panel .row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--border); }
+  .metric-panel .row .k { color: var(--muted); }
+  .metric-panel .row .v { font-weight: 600; }
+  .metric-panel .row .v.good { color: var(--good); }
+  .metric-panel .row .v.bad { color: var(--bad); }
+  .value-box { background: var(--edge); border-radius: 6px; padding: 8px 10px; margin-top: 10px; font-size: 0.85rem; word-break: break-all; min-height: 1.2em; }
+  .metric-row { margin-bottom: 12px; }
+  .metric-row .label { display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px; }
+  .metric-row .label .name.consistent { color: var(--good); }
+  .metric-row .label .name.naive { color: var(--bad); }
+  .bar-track { background: var(--edge); border-radius: 6px; height: 10px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 6px; transition: width 0.4s ease; width: 2%; }
+  .bar-fill.consistent { background: var(--good); }
+  .bar-fill.naive { background: var(--bad); }
+  footer { color: var(--muted); font-size: 0.8rem; text-align: center; margin-top: 24px; }
+  footer a { color: var(--accent); }
+  code { background: var(--edge); padding: 1px 5px; border-radius: 4px; font-size: 0.85em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>objectlab — Quorum-Replicated Object Store</h1>
+  <p class="tagline">
+    A minimal S3-like object store with no leader and no single point of failure.
+    Every object is placed by <b>consistent hashing</b> onto a ring of storage nodes,
+    and reads/writes only need a <b>quorum</b> of replicas to succeed — Dynamo-style,
+    the opposite bet from a Raft-style leader. Click any node below to kill or
+    recover it and watch reads keep working anyway.
+  </p>
+
+  <div class="card">
+    <h2>1. The ring</h2>
+    <p class="hint">Six storage nodes on a consistent-hash ring. Click a node to fail or recover it — the store keeps serving as long as a quorum of each key's replicas stays up.</p>
+    <div class="ring-panel">
+      <svg id="ring-svg" viewBox="0 0 300 300"></svg>
+      <div class="ring-note" id="ring-note">Loading ring…</div>
+    </div>
+    <div class="legend">
+      <span><span class="dot" style="background:var(--good)"></span>up</span>
+      <span><span class="dot" style="background:var(--bad)"></span>down</span>
+      <span><span class="dot" style="background:var(--accent)"></span>in last operation's preference list</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. Put an object</h2>
+    <p class="hint">Writes go to the key's 3-node preference list and succeed once <b>W=2</b> replicas ack — even if the third is down or unreachable.</p>
+    <div class="controls-row">
+      <input type="text" id="put-key" placeholder="key" value="hello" />
+      <input type="text" id="put-value" placeholder="value" value="world" />
+      <button id="put-btn">Put</button>
+    </div>
+    <div class="ring-panel">
+      <div class="metric-panel" id="put-metrics">No writes yet.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>3. Read it back — even with a node down</h2>
+    <p class="hint">Kill one of the highlighted preference-list nodes in step 1, then read the same key. <b>R=2</b> of 3 replicas is enough, and the result is never stale — <code>W+R&gt;N</code> guarantees overlap with the latest write.</p>
+    <div class="controls-row">
+      <input type="text" id="get-key" placeholder="key" value="hello" />
+      <button id="get-btn">Get</button>
+    </div>
+    <div class="value-box" id="get-value">No reads yet.</div>
+    <div class="metric-panel" id="get-metrics"></div>
+  </div>
+
+  <div class="card">
+    <h2>4. Add a node — watch how few keys move</h2>
+    <p class="hint">Adding a 7th node only remaps the small slice of the ring it now owns. A naive <code>hash(key) % n</code> scheme would scatter almost every key. Both numbers below are measured against the objects you've actually written.</p>
+    <button id="add-node-btn" class="secondary">Add a node</button>
+    <div style="margin-top:12px;">
+      <div class="metric-row">
+        <div class="label"><span class="name consistent">Consistent hashing</span><span id="moved-consistent">0 / 0 keys moved</span></div>
+        <div class="bar-track"><div class="bar-fill consistent" id="bar-consistent"></div></div>
+      </div>
+      <div class="metric-row">
+        <div class="label"><span class="name naive">Naive hash % n</span><span id="moved-naive">0 / 0 keys moved</span></div>
+        <div class="bar-track"><div class="bar-fill naive" id="bar-naive"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    All numbers above come from a real Go server executing real quorum reads/writes
+    against in-memory simulated storage nodes (<code>internal/ring</code>,
+    <code>internal/objectstore</code>) — nothing here is a canned or simulated figure.
+  </footer>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

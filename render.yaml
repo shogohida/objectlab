@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: objectlab-demo
+    runtime: go
+    plan: free
+    buildCommand: go build -o bin/server ./cmd/server
+    startCommand: ./bin/server
